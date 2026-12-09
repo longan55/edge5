@@ -76,3 +76,10 @@ jwt:
 captcha:
   captcha_length: 4
   expire_time: 300
+
+ntp:
+  on: true
+  server: "192.168.81.10"
+  port: 123
+  period: 86400
+  timeout: 3000

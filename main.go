@@ -6,6 +6,7 @@ import (
 	"edge5/global"
 	"edge5/internal/core/cache"
 	"edge5/internal/core/connector"
+	"edge5/internal/core/ntp"
 	"edge5/internal/core/protocol"
 	"edge5/internal/core/protocol/builtin"
 	_ "edge5/internal/core/protocol/builtin"
@@ -69,6 +70,8 @@ func run() error {
 	if err := initPlugin(); err != nil {
 		global.Logger.Warn("协议系统初始化失败", zap.Error(err))
 	}
+
+	initNTP()
 
 	if err := initMQTT(); err != nil {
 		global.Logger.Warn("MQTT初始化失败，将稍后重试", zap.Error(err))
@@ -190,6 +193,43 @@ func initConnector() {
 func initPlugin() error {
 	builtin.InitSerialManagerWithPorts(config.CONFIG.Serial.Ports)
 	return protocol.Init(global.DB, global.Logger)
+}
+
+func initNTP() {
+	if !config.CONFIG.NTP.On {
+		global.Logger.Info("NTP 同步未启用")
+		return
+	}
+
+	timeout := time.Duration(config.CONFIG.NTP.Timeout) * time.Millisecond
+	period := time.Duration(config.CONFIG.NTP.Period) * time.Second
+	if period < 10*time.Second {
+		period = 24 * time.Hour
+	}
+
+	cancel := ntp.Start(
+		context.Background(),
+		ntp.SyncConfig{
+			Server:  config.CONFIG.NTP.Server,
+			Port:    config.CONFIG.NTP.Port,
+			Timeout: timeout,
+		},
+		period,
+		time.Second, // 偏移量 < 1s 不触发系统调时
+		global.Logger,
+	)
+
+	global.RegisterQuitTask(func() error {
+		global.Logger.Info("停止 NTP 定时同步")
+		cancel()
+		return nil
+	}, "停止 NTP 定时同步", 30)
+
+	global.Logger.Info("NTP 定时同步已启动",
+		zap.String("server", config.CONFIG.NTP.Server),
+		zap.Int("port", config.CONFIG.NTP.Port),
+		zap.Duration("timeout", timeout),
+		zap.Duration("period", period))
 }
 
 func initMQTT() error {
