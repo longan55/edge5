@@ -13,6 +13,7 @@ import (
 
 	"edge5/internal/core/protocol"
 	"edge5/internal/core/protocol/builtin"
+	"edge5/internal/core/protocol/builtin/serialport"
 
 	"go.uber.org/zap"
 )
@@ -147,7 +148,14 @@ func (m *ModbusRTUService) Connect(ctx context.Context, params protocol.Metadata
 
 	// 自管串口：Windows 下显式使能 RTS/DTR（部分 RS485 转换器需要 RTS 高电平
 	// 才能接收），非 Windows 使用 termios CLOCAL 模式。
-	sp, err := openRTUSerial(port, baudRate, dataBits, stopBits, parity, readTimeout)
+	sp, err := serialport.Open(serialport.Config{
+		Port:     port,
+		BaudRate: baudRate,
+		DataBits: dataBits,
+		StopBits: stopBits,
+		Parity:   parity,
+		Timeout:  readTimeout,
+	})
 	if err != nil {
 		if builtin.SerialManager != nil {
 			builtin.SerialManager.Release(port)

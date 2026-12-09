@@ -7,7 +7,7 @@
 // （RTS 方向控制型、无源 232→485 转换器等）需要 RTS 为高才处于接收态，
 // sscom 打开串口时默认置位 RTS/DTR。此处显式使能 RTS/DTR 并关闭所有软硬件
 // 流控，与 sscom 默认行为对齐，避免“能发送、收不到响应”。
-package modbusrtu
+package serialport
 
 import (
 	"fmt"
@@ -33,7 +33,8 @@ type windowsSerial struct {
 	handle windows.Handle
 }
 
-func openRTUSerial(portName string, baudRate, dataBits, stopBits int, parity string, timeout time.Duration) (io.ReadWriteCloser, error) {
+func open(cfg Config) (io.ReadWriteCloser, error) {
+	portName := cfg.Port
 	// \\.\COM10 以上端口必须带 \\.\ 前缀，统一加上对低端口也无害
 	path, err := windows.UTF16PtrFromString(`\\.\` + portName)
 	if err != nil {
@@ -66,22 +67,22 @@ func openRTUSerial(portName string, baudRate, dataBits, stopBits int, parity str
 		return nil, fmt.Errorf("获取串口状态失败: %w", err)
 	}
 
-	dcb.BaudRate = uint32(baudRate)
-	dcb.ByteSize = uint8(dataBits)
+	dcb.BaudRate = uint32(cfg.BaudRate)
+	dcb.ByteSize = uint8(cfg.DataBits)
 
-	switch stopBits {
-	case 1:
+	switch cfg.StopBits {
+	case 1, 0:
 		dcb.StopBits = windows.ONESTOPBIT
 	case 2:
 		dcb.StopBits = windows.TWOSTOPBITS
 	default:
-		return nil, fmt.Errorf("不支持的停止位: %d", stopBits)
+		return nil, fmt.Errorf("不支持的停止位: %d", cfg.StopBits)
 	}
 
 	// Flags：仅保留二进制模式/校验位/RTS,DTR 使能，显式不带任何流控位
 	flags := uint32(dcbFlagBinary | dcbFlagDtrEnable | dcbFlagRtsEnable)
-	switch parity {
-	case "N":
+	switch cfg.Parity {
+	case "N", "":
 		dcb.Parity = windows.NOPARITY
 	case "E":
 		dcb.Parity = windows.EVENPARITY
@@ -90,7 +91,7 @@ func openRTUSerial(portName string, baudRate, dataBits, stopBits int, parity str
 		dcb.Parity = windows.ODDPARITY
 		flags |= dcbFlagParity
 	default:
-		return nil, fmt.Errorf("不支持的校验位: %s", parity)
+		return nil, fmt.Errorf("不支持的校验位: %s", cfg.Parity)
 	}
 	dcb.Flags = flags
 
@@ -98,9 +99,9 @@ func openRTUSerial(portName string, baudRate, dataBits, stopBits int, parity str
 		return nil, fmt.Errorf("设置串口参数失败: %w", err)
 	}
 
-	// 超时：与 goburrow 行为一致——收到首字节后立即返回缓冲内已有数据，
-	// 一个字节都没有时等待 timeout。配合 io.ReadAtLeast 逐字节拼帧。
-	timeoutMs := uint32(timeout / time.Millisecond)
+	// 超时：收到首字节后立即返回缓冲内已有数据，
+	// 一个字节都没有时等待 timeout。配合逐字节拼帧（按 CR 结束）。
+	timeoutMs := uint32(cfg.Timeout / time.Millisecond)
 	if timeoutMs == 0 {
 		timeoutMs = 1000
 	}
@@ -130,7 +131,7 @@ func (p *windowsSerial) Read(b []byte) (int, error) {
 		return int(done), err
 	}
 	if done == 0 {
-		return 0, errSerialTimeout
+		return 0, ErrTimeout
 	}
 	return int(done), nil
 }

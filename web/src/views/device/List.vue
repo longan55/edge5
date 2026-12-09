@@ -549,7 +549,9 @@ const applyProtocolDefaults = () => {
 
   // 只删除已知无效的旧格式字段，保留其他字段
   // 避免因为协议选项未正确加载而删除有效配置
-  const knownInvalidFields = new Set(['runtime', 'extra', 'serial_port', 'baud_rate', 'pluginHost', 'pluginPort'])
+  // 注意：serial_port / baud_rate 是串口协议的正式连接参数，不能在此删除，
+  // 否则编辑设备时会被重置为默认串口/波特率。
+  const knownInvalidFields = new Set(['runtime', 'extra', 'pluginHost', 'pluginPort'])
   
   for (const k of Object.keys(deviceForm.config)) {
     // 只删除已知无效的字段，不删除未知字段

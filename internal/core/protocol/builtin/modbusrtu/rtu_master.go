@@ -18,6 +18,7 @@ import (
 
 	"edge5/internal/core/protocol"
 	"edge5/internal/core/protocol/builtin"
+	"edge5/internal/core/protocol/builtin/serialport"
 
 	"go.uber.org/zap"
 )
@@ -40,7 +41,7 @@ const (
 )
 
 // errSerialTimeout 串口等待首字节超时（与平台实现返回的超时错误语义一致）
-var errSerialTimeout = errors.New("serial: timeout")
+var errSerialTimeout = serialport.ErrTimeout
 
 // modbusError Modbus 异常响应（功能码 | 0x80）
 type modbusError struct {
